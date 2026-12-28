@@ -19,3 +19,6 @@ export function addRim(m, k = 1) {
  float fr=pow(1.-clamp(dot(normal,geometryViewDir),0.,1.),3.8); vec3 up=(viewMatrix*vec4(0.,1.,0.,0.)).xyz, sd=(viewMatrix*vec4(uRimD,0.)).xyz; float bk=pow(clamp(dot(-geometryViewDir,sd),0.,1.),2.); float sl=.25+.75*smoothstep(-.35,.6,dot(normal,sd)); outgoingLight+=fr*(uRimC*(.55+.45*dot(normal,up))+uRimS*sl*(.12+bk)*litR)*${k.toFixed(2)}; }\n#include <opaque_fragment>`); };
   m.customProgramCacheKey = () => 'rim' + k + key; m.needsUpdate = true; return m;
 }
+// Materials with a cheaper variant for weak GPUs: `#ifdef LITE` in their shaders
+const LM = []; export const liteMat = m => { LM.push(m); return m; };
+export function setLite(on) { for (const m of LM) { const d = m.defines ||= {}; if (!!d.LITE === !!on) continue; if (on) d.LITE = 1; else delete d.LITE; m.needsUpdate = true; } }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, lerp, smooth, rng } from './util.js';
-import { U } from './textures.js'; import { FX } from './gfx.js';
+import { U } from './textures.js'; import { FX } from './gfx.js'; import { skinChain, attach } from './lod.js';
 // Procedural skinned person. Forward = +z, left = +x. 1.78 m tall.
 const B = ['hips', 'spine', 'chest', 'neck', 'head', 'uaL', 'faL', 'haL', 'uaR', 'faR', 'haR', 'thL', 'shL', 'ftL', 'thR', 'shR', 'ftR']; const BI = Object.fromEntries(B.map((n, i) => [n, i]));
 const L1 = .435, L2 = .425, A1 = .285, A2 = .255, HIP = .945, SHY = 1.415, SHX = .172;
@@ -78,9 +78,9 @@ const v = () => new THREE.Vector3(), q = () => new THREE.Quaternion(); const _m 
 export class Human {
   constructor(opts, geo) {
     this.o = opts; this.root = new THREE.Group(); this.b = {}; const bones = B.map(n => { const b = new THREE.Bone(); b.name = n; const l = n.replace(/R$/, 'L'), m = n.endsWith('R') ? -1 : 1; b.position.set(REST[l][0] * m, REST[l][1], REST[l][2]); this.b[n] = b; return b; }); for (const n of B) (PAR[n] ? this.b[PAR[n]] : this.root).add(this.b[n]); this.root.updateMatrixWorld(true);
-    this.mesh = new THREE.SkinnedMesh(geo || buildHuman(opts), mat()); this.mesh.castShadow = this.mesh.receiveShadow = true; this.root.add(this.mesh); this.mesh.bind(new THREE.Skeleton(bones), new THREE.Matrix4()); this.root.scale.setScalar(opts.h || 1); this.ph = (opts.seed || 1) * 1.7; this.t = (opts.seed || 1) * 3.1; this.Q = {}; this.gait = 0;
+    this.mesh = attach(new THREE.SkinnedMesh(skinChain(geo || buildHuman(opts)), mat()), [9, 24]); this.mesh.castShadow = this.mesh.receiveShadow = true; this.root.add(this.mesh); this.mesh.bind(new THREE.Skeleton(bones), new THREE.Matrix4()); this.root.scale.setScalar(opts.h || 1); this.ph = (opts.seed || 1) * 1.7; this.t = (opts.seed || 1) * 3.1; this.Q = {}; this.gait = 0;
   }
-  setGeo(g) { this.mesh.geometry.dispose(); this.mesh.geometry = g; }
+  setGeo(g) { this.mesh.geometry.dispose(); this.mesh.geometry = skinChain(g); }
   // root-space orientation helpers -------------------------------------------------
   rq(n) { return this.Q[n]; }
   fk(n, x, y, z, order = 'XYZ') { const b = this.b[n]; b.quaternion.setFromEuler(_e.set(x, y, z, order)); this.Q[n] = (this.Q[n] || q()).copy(PAR[n] ? this.Q[PAR[n]] : _q2.identity()).multiply(b.quaternion); }

@@ -54,7 +54,12 @@ Plain JavaScript and [three.js](https://threejs.org). The models, textures, anim
 - `src/player.js`, `src/bike.js`, `src/human.js`: movement, bike physics and character animation
 - `src/game.js`: the rules carried over from the lab
 - `src/post.js`, `src/shadows.js`, `src/clouds.js`, `src/water.js`, `src/fx.js`, `src/gfx.js`: the look: ambient occlusion, bloom, motion blur and tone mapping, cascaded shadows, volumetric clouds, reflections, particles, shared shader code
-- `src/cull.js`, `src/stream.js`: draw only what is inside the field of view
+- `src/quality.js`: the four quality levels with their hard budgets, the hardware check that picks one, and the governor that keeps the frame rate up
+- `src/cull.js`, `src/occl.js`, `src/stream.js`, `src/lod.js`: batching, frustum and occlusion culling, instancing, and simpler models further away
+
+### Performance
+
+The game measures the graphics card and processor at start and picks Lite, Fast, Balanced or Ultra. You can override it in the pause menu. While you play it lowers the resolution, and if that is not enough the amount of detail, before it lets the frame rate drop. To check the budgets, open `dev.html#dev`, start the game and run `__g.budget()` in the console: it lists anything over the limits in `src/quality.js`.
 
 ```bash
 npm install

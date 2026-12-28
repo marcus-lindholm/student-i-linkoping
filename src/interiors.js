@@ -18,6 +18,7 @@ export class Interior {
   constructor(v, renderer) {
     this.v = v; const [W, D, H] = v.size; Object.assign(this, { W, D, H, solids: [], people: [], lights: [], beams: [], bars: [], cast: null, group: new THREE.Group(), r: rng(v.id.charCodeAt(0) * 7 + v.id.length), K: new Kit(), M: new Kit(), E: new Kit(), G: new Kit(), ly: 0, zones: null, segs: [], floors: [], ups: [] }); this.club = v.id !== 'agb'; this.floorZone = null; this.spawn = [0, D / 2 - 2.6, Math.PI];
     const em = new THREE.MeshBasicMaterial({ vertexColors: true }); em.color.setScalar(3.2); this.mats = [std({ roughness: .6 }), std({ roughness: .24, metalness: .75 }), em, std({ transparent: true, opacity: .22, roughness: .05, metalness: .3, depthWrite: false })]; this[v.id](W, D, H); this.flush();
+    { let n = 0; this.group.traverse(o => { if (o.isPointLight) n++; }); for (; n < 17; n++) this.group.add(new THREE.PointLight(0, 0, 1)); } // unlit fillers: with the same number of lights everywhere, all venues share one set of shaders
     Interior.env ||= new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture; this.physics();
   }
   // ---------------------------------------------------------------- helpers

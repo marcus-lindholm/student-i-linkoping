@@ -29,6 +29,6 @@ export function segDist(px, py, ax, ay, bx, by) { const dx = bx - ax, dy = by - 
 export class Grid { // spatial hash of bbox items
   constructor(s) { this.s = s; this.m = new Map(); }
   add(bb, it) { const s = this.s; for (let i = Math.floor(bb[0] / s); i <= Math.floor(bb[2] / s); i++) for (let j = Math.floor(bb[1] / s); j <= Math.floor(bb[3] / s); j++) { const k = i * 73856 + j; let a = this.m.get(k); if (!a) this.m.set(k, a = []); a.push(it); } }
-  q(x0, z0, x1, z1, fn) { const s = this.s, seen = new Set(); for (let i = Math.floor(x0 / s); i <= Math.floor(x1 / s); i++) for (let j = Math.floor(z0 / s); j <= Math.floor(z1 / s); j++) { const a = this.m.get(i * 73856 + j); if (a) for (const it of a) if (!seen.has(it)) { seen.add(it); fn(it); } } }
+  q(x0, z0, x1, z1, fn) { const s = this.s; { const i = Math.floor(x0 / s), j = Math.floor(z0 / s); if (i === Math.floor(x1 / s) && j === Math.floor(z1 / s)) { const a = this.m.get(i * 73856 + j); if (a) for (const it of a) fn(it); return; } } const seen = new Set(); for (let i = Math.floor(x0 / s); i <= Math.floor(x1 / s); i++) for (let j = Math.floor(z0 / s); j <= Math.floor(z1 / s); j++) { const a = this.m.get(i * 73856 + j); if (a) for (const it of a) if (!seen.has(it)) { seen.add(it); fn(it); } } }
 }
 export const tick = () => new Promise(r => setTimeout(r, 0));
