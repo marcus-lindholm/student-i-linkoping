@@ -128,6 +128,6 @@ export class Props {
   update(x, z, cam, dt) {
     for (const s of this.S) s.update(x, z); const n = U.night.value; this.bulb.emissiveIntensity = n > .02 ? 9 * n : 0; this.globeM.emissiveIntensity = 3.2 * n; this.signMat.emissiveIntensity = .12 + 1.1 * n; this.poolU.uC.value.set(x, 0, z);
     this.lt -= dt; if (this.lt < 0) { this.lt = .3; const c = []; if (n > .02) lampGrid.q(x - 42, z - 42, x + 42, z + 42, q => { const d = Math.hypot(q.x - x, q.z - z); if (d < 42) c.push([d, q]); }); c.sort((a, b) => a[0] - b[0]); const want = new Set(c.slice(0, 7).map(q => q[1])); for (const s of this.L) if (s.src && !want.has(s.src)) s.off = true; else { s.off = false; want.delete(s.src); } const w = [...want]; for (const s of this.L) if ((!s.src || s.off && s.k < .02) && w.length) { s.src = w.shift(); s.off = false; s.k = 0; s.l.position.set(s.src.x, s.src.y - .15, s.src.z); } }
-    for (const s of this.L) { if (!s.src) { s.l.intensity = 0; continue; } const d = Math.hypot(s.src.x - x, s.src.z - z); s.k = lerp(s.k, s.off ? 0 : 1, 1 - Math.exp(-dt * 5)); s.l.intensity = s.k * n * (s.src.k ? 26 : s.src.t ? 105 : 40) * clamp((44 - d) / 12); }
+    for (const s of this.L) { if (!s.src) { s.l.intensity = 0; continue; } const d = Math.hypot(s.src.x - x, s.src.z - z); s.k = lerp(s.k, s.off ? 0 : 1, 1 - Math.exp(-dt * 5)); s.l.intensity = s.k * n * (s.src.f ? 30 * (1 + .22 * Math.sin(U.time.value * 11 + s.src.f) + .14 * Math.sin(U.time.value * 23.7 + s.src.f * 3)) : s.src.k ? 26 : s.src.t ? 105 : 40) * clamp((44 - d) / 12); }
   }
 }

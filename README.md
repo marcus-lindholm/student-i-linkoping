@@ -26,7 +26,7 @@ The goal: visit all five student spots in one night and collect a patch for your
 | M | City map: click a place to teleport or set a route |
 | B, L | Bell, bike light |
 | R | Fetch the bike when it is far away |
-| Esc | Pause, graphics quality |
+| Esc | Pause, graphics quality, rain or snow, camera, motion blur |
 
 ## From the lab to 3D
 
@@ -53,6 +53,8 @@ Plain JavaScript and [three.js](https://threejs.org). The models, textures, anim
 - `src/interiors.js`, `src/venue.js`: the five rooms and their entrances
 - `src/player.js`, `src/bike.js`, `src/human.js`: movement, bike physics and character animation
 - `src/game.js`: the rules carried over from the lab
+- `src/post.js`, `src/shadows.js`, `src/clouds.js`, `src/water.js`, `src/fx.js`, `src/gfx.js`: the look: ambient occlusion, bloom, motion blur and tone mapping, cascaded shadows, volumetric clouds, reflections, particles, shared shader code
+- `src/cull.js`, `src/stream.js`: draw only what is inside the field of view
 
 ```bash
 npm install

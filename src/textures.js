@@ -42,9 +42,28 @@ export function groundArrays() {
   const mk = (d, srgb) => { const t = new THREE.DataArrayTexture(d, N, N, L); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; return t; };
   return { alb: mk(A), nrm: mk(B) };
 }
+// Tileable relief for walls and roofs. Heights are in metres, so the slopes are real. rg normal, b height, a cavity occlusion
+export const RELIEF = [[1, .6], [2, 2], [3.4, 3.04], [.96, 1.32], [.64, .64], [2, 2], [.96, .96], [1.2, 1.2]]; // size of one tile in metres
+export function wallArray() {
+  const n = 512, L = RELIEF.length, D = new Uint8Array(n * n * 4 * L), H = new Float32Array(n * n), fr = v => v - Math.floor(v);
+  const cells = (u, v, kx, ky, sx, sy, g) => { const y = v * ky, r = Math.floor(y), x = u * kx + (r % 2) * .5, c = Math.floor(x) % kx, fx = fr(x), fy = fr(y), e = Math.min(Math.min(fx, 1 - fx) * sx, Math.min(fy, 1 - fy) * sy); return [smooth(0, g, e), hash(c + 3, r + 17), fx - .5, fy - .5, hash(c + 51, r + 5)]; };
+  const F = [
+    (u, v) => { const [j, id, fx, fy, id2] = cells(u, v, 4, 8, .25, .075, .011); return j * (.0085 + .003 * id + fx * (id - .5) * .006 + fy * (id2 - .5) * .004) + (tfbm(u, v, 64, 3, 5) - .5) * .0045; }, // brick
+    (u, v) => (tfbm(u, v, 6, 5, 61) - .5) * .02 + (tfbm(u, v, 70, 3, 62) - .5) * .006, // plaster
+    (u, v) => { const [j, id, fx, fy, id2] = cells(u + (tnoise(u * 9, v * 9, 9, 3) - .5) * .02, v + (tnoise(u * 9, v * 9, 9, 4) - .5) * .02, 4, 8, .85, .38, .06); return j * (.03 + .03 * id + fx * (id2 - .5) * .05) + (tfbm(u, v, 24, 5, 8) - .5) * .045; }, // rubble stone
+    (u, v) => { const x = fr(u * 4), y = fr(v * 4); return (Math.sin(x * 6.2832) * .5 + .5) * .036 + (1 - y) * .03 + smooth(.1, 0, y) * .012 + (tfbm(u, v, 40, 3, 12) - .5) * .003; }, // roof tiles, overlapping like scales
+    (u, v) => { const x = fr(u * 4), id = hash(Math.floor(u * 4), 7); return smooth(0, .07, Math.min(x, 1 - x)) * (.014 + .005 * id) + (tnoise(u * 90, v * 4, 90, 9, 4) - .5) * .0035; }, // boards
+    (u, v) => { const p = tfbm(u, v, 40, 4, 31); return -smooth(.6, .72, p) * .006 + (tfbm(u, v, 8, 5, 32) - .5) * .008; }, // concrete
+    (u, v) => (.5 - .5 * Math.cos(fr(v * 4) * 6.2832)) * .032, // corrugated sheet
+    (u, v) => { const x = Math.abs(fr(u * 2) - .5) * .6; return smooth(.022, .012, Math.abs(x - .28)) * .028 + (tfbm(u, v, 5, 3, 44) - .5) * .008; }, // standing seam
+  ];
+  F.forEach((f, l) => { const [tw, th] = RELIEF[l]; let a = 1e9, b = -1e9; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const h = H[y * n + x] = f(x / n, y / n); a = Math.min(a, h); b = Math.max(b, h); }
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const h = H[y * n + x], q = (dx, dy) => H[((y + dy + n) % n) * n + (x + dx + n) % n], dx = (q(1, 0) - q(-1, 0)) * n / 2 / tw, dy = (q(0, 1) - q(0, -1)) * n / 2 / th, i = 1 / Math.hypot(dx, dy, 1), o = (l * n * n + y * n + x) * 4, k = clamp((h - a) / (b - a)); D[o] = (-dx * i * .5 + .5) * 255; D[o + 1] = (-dy * i * .5 + .5) * 255; D[o + 2] = k * 255; D[o + 3] = clamp(1 - Math.max(0, (q(3, 0) + q(-3, 0) + q(0, 3) + q(0, -3)) / 4 - h) * 60, .35, 1) * 255; } });
+  const t = new THREE.DataArrayTexture(D, n, n, L); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+}
 export function noiseTex() { const n = 256, d = new Uint8Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const o = (y * n + x) * 4; d[o] = tfbm(x / n, y / n, 4, 6, 3) * 255; d[o + 1] = tfbm(x / n, y / n, 8, 5, 15) * 255; d[o + 2] = tfbm(x / n, y / n, 32, 3, 27) * 255; d[o + 3] = hash(x, y) * 255; } const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; }
 export function canvasTex(w, h, draw, srgb = true) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 export const U = { // shared uniforms
-  time: { value: 0 }, night: { value: 0 }, wet: { value: 0 }, wind: { value: 1 }, noise: { value: null }, cam: { value: new THREE.Vector3() }, sun: { value: new THREE.Vector3(0, 1, 0) },
+  time: { value: 0 }, night: { value: 0 }, wet: { value: 0 }, rain: { value: 0 }, wetV: { value: 0 }, wind: { value: 1 }, noise: { value: null }, cam: { value: new THREE.Vector3() }, sun: { value: new THREE.Vector3(0, 1, 0) },
   near: { value: new THREE.Vector4(0, 0, 0, 0) },
 };
