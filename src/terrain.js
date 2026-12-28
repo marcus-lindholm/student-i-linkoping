@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MAP, W, clamp, lerp, smooth, Grid, inPoly, segDist, area, bbox, hash, tnoise } from './util.js';
-import { U } from './textures.js';
+import { U } from './textures.js'; import { FX, NOISE, liteMat } from './gfx.js'; import { Q } from './quality.js'; import { simplify, setLevels, use } from './lod.js'; import { RW } from './water.js';
 
 // ---------------------------------------------------------------- heightfield (2 m grid from the laser scan)
 const S = MAP.dem.s, NX = MAP.dem.nx, NZ = MAP.dem.nz; export const HS = S;
@@ -122,21 +122,22 @@ export function initGlobal() {
   g.fillStyle = '#0000ff'; g.strokeStyle = '#0000ff'; g.lineWidth = 1.2; for (const b of MAP.b) { line(g, b.p); g.closePath(); g.fill(); g.stroke(); }
   land = g.getImageData(0, 0, LW, LH).data; landCv = new THREE.CanvasTexture(c); landCv.flipY = false; landCv.minFilter = THREE.LinearMipmapLinearFilter;
   c = document.createElement('canvas'); c.width = GW; c.height = GH; g = c.getContext('2d', { willReadFrequently: true }); paint(g, W.x0, W.z0, W.x1, W.z1, GP);
-  gmData = g.getImageData(0, 0, GW, GH).data; gmask = new THREE.CanvasTexture(c); gmask.flipY = false; gmask.anisotropy = 8; gmask.minFilter = THREE.LinearMipmapLinearFilter;
+  gmData = g.getImageData(0, 0, GW, GH).data; { let k = c; if (Q.mask < GW) { k = document.createElement('canvas'); k.width = Q.mask; k.height = Math.round(GH * Q.mask / GW); k.getContext('2d').drawImage(c, 0, 0, k.width, k.height); c.width = c.height = 1; } gmask = new THREE.CanvasTexture(k); gmask.onUpdate = () => { k.width = k.height = 1; gmask.onUpdate = null; }; } gmask.flipY = false; gmask.anisotropy = Q.aniso; gmask.minFilter = THREE.LinearMipmapLinearFilter;
 }
 
 // ---------------------------------------------------------------- ground material
 let arrays;
 function groundMat(mask, near) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
-  const un = { tM: { value: mask }, tL: { value: landCv }, tA: { value: arrays.alb }, tN: { value: arrays.nrm }, tNo: U.noise, uWet: U.wet, uNear: U.near, uO: { value: new THREE.Vector4() }, uW: { value: new THREE.Vector4(W.x0, W.z0, 1 / (W.x1 - W.x0), 1 / (W.z1 - W.z0)) } };
+  const un = { tM: { value: mask }, tL: { value: landCv }, tA: { value: arrays.alb }, tN: { value: arrays.nrm }, tNo: U.noise, uWet: U.wetV, uSn: FX.snow, uFn: FX.noise, uNear: U.near, uO: { value: new THREE.Vector4() }, uW: { value: new THREE.Vector4(W.x0, W.z0, 1 / (W.x1 - W.x0), 1 / (W.z1 - W.z0)) } };
   m.userData.un = un;
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, un);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vW; uniform sampler2D tM,tL,tNo; uniform mediump sampler2DArray tA,tN; uniform float uWet; uniform vec4 uNear,uO,uW;
-vec4 gA; vec4 gN; float gRough; float gPud;
+varying vec3 vW; uniform sampler2D tM,tL,tNo; uniform mediump sampler2DArray tA,tN; uniform float uWet,uFn,uSn; uniform vec4 uNear,uO,uW;
+${NOISE}
+float gSn; vec4 gA; vec4 gN; float gRough; float gPud;
 void addL(float w,float l,vec2 p,float sc){ if(w<.012) return; vec2 q=p*sc; vec2 dx=dFdx(p)*sc,dy=dFdy(p)*sc; vec4 a=textureGrad(tA,vec3(q,l),dx,dy); vec4 n=textureGrad(tN,vec3(q,l),dx,dy); gA+=a*w; gN+=vec4(n.xy*2.-1.,n.zw)*w; }
 `).replace('#include <map_fragment>', `
  vec2 P=vW.xz; ${near ? '' : 'if(P.x>uNear.x&&P.x<uNear.z&&P.y>uNear.y&&P.y<uNear.w) discard;'}
@@ -147,7 +148,7 @@ void addL(float w,float l,vec2 p,float sc){ if(w<.012) return; vec2 q=p*sc; vec2
  vec4 no=texture2D(tNo,P*.021), nl=texture2D(tNo,P*.0043);
  float ff=gr*smoothstep(.25,.7,ld.r+(no.g-.5)*.5); float gg=gr-ff;
  gA=vec4(0.); gN=vec4(0.);
- addL(w.r+mr,0.,P,.31); addL(w.g,1.,P,.357); addL(w.b,2.,P,.45); addL(st,3.,P,.62); addL(gg,4.,P,.38); addL(ff,5.,P,.33); addL(sa,6.,P,.4); addL(cu,7.,P,.8);
+ addL(w.r+mr,0.,P,.31); addL(w.g,1.,P,.357); addL(w.b,2.,P,.45); addL(st,3.,P,.62); addL(gg,4.,P,.38); float fdF=smoothstep(35.,120.,length(vW-cameraPosition)); addL(ff*(1.-fdF),5.,P,.33); gA+=vec4(.185,.19,.07,.5)*(.7+.6*no.g)*ff*fdF; gN+=vec4(0.,0.,.95,.9)*ff*fdF; addL(sa,6.,P,.4); addL(cu,7.,P,.8);
  float dist=length(vW-cameraPosition);
  vec3 c=gA.rgb;
  c=mix(c,mix(vec3(dot(c,vec3(.33))),c,.82)*vec3(1.08,1.,.95),gg);
@@ -156,15 +157,26 @@ void addL(float w,float l,vec2 p,float sc){ if(w<.012) return; vec2 q=p*sc; vec2
  c=mix(c,c*vec3(1.22,1.1,.8),gg*smoothstep(.5,.72,nl.b+.2*no.g)*.6);
  c*=mix(1.,.72+.28*smoothstep(.35,.6,texture2D(tNo,P*.11).g),w.r*.45);
  c=mix(c,vec3(.74,.74,.71)*(.75+.3*no.b),mr*smoothstep(.22,.42,gA.a+.12*no.g)*.92);
+ 
+#ifndef LITE
+ if(uFn>.5){ float nf=1.-smoothstep(25.,130.,dist); float a1=fbm5(P*.035), a2=fbm3(P*.27+a1*2.), a3=fbm3(P*2.6);
+  c*=(.55+.9*a1)*(.76+.48*a2)*mix(1.,.8+.4*a3,nf);
+  vec2 sp=P*vec2(.357*8.); float sr=floor(sp.y); sp.x+=mod(sr,2.)*.5; float sid=gh1(floor(sp)+11.); c*=mix(1.,.8+.38*sid,w.g*nf); c=mix(c,c*vec3(1.1,.98,.86),w.g*nf*step(.8,fract(sid*7.7)));
+  vec2 sq=P*(.62*16.); float qr=floor(sq.y); sq.x+=mod(qr,2.)*.5; float qid=gh1(floor(sq)+31.); c*=mix(1.,.78+.44*qid,st*nf*(1.-smoothstep(12.,40.,dist))); c=mix(c,c*vec3(1.16,.96,.86),st*nf*step(.72,fract(qid*5.3)));
+  float joint=(1.-smoothstep(.12,.42,gA.a))*(w.g+st); float moss=smoothstep(.5,.68,a2*.6+a1*.4)*joint; c=mix(c,vec3(.085,.115,.035)*(.6+.8*a3),moss*.8*nf);
+  float oil=smoothstep(.66,.8,fbm3(P*.62+40.))*w.r; c*=1.-.32*oil; float dust=smoothstep(.5,.75,fbm3(P*.16+90.))*(w.r+w.g); c=mix(c,c*vec3(1.2,1.12,.98)+.012,dust*.55);
+  c=mix(c,mix(vec3(.17,.12,.07),c,.35),gg*smoothstep(.54,.7,fbm3(P*.42+17.)*.7+a3*.3)*.8); c=mix(c,c*vec3(.78,.98,.72),gg*smoothstep(.45,.7,a2)*.5); }
+#endif
  float pud=uWet*hard*smoothstep(.52,.66,texture2D(tNo,P*.047).g+.22*(nl.r-.5)-gA.a*.12); gPud=pud;
  c*=mix(1.,.52,uWet*(hard+.6*(1.-hard))); c=mix(c,c*.6,pud);
+ gSn=0.; if(uSn>.01){ float sv=fbm3(P*.55)*.55+fbm3(P*.07+5.)*.45; float road=max(w.r+mr,.35*(w.g+st)); gSn=smoothstep(.62-uSn*.62,.86-uSn*.5,sv-road*.34*smoothstep(.2,.7,sv)+gA.a*.12); c=mix(c,vec3(.80,.845,.92)*(.9+.12*sv),gSn*.95); }
  diffuseColor.rgb=c; float aoG=mix(1.,gN.a,.8*(1.-smoothstep(20.,90.,dist)));
  diffuseColor.rgb*=aoG;
-`).replace('#include <roughnessmap_fragment>', `float roughnessFactor=clamp(gN.z,.05,1.); roughnessFactor=mix(roughnessFactor,mix(roughnessFactor*.55,.36,.5),uWet*hard); roughnessFactor=mix(roughnessFactor,.04,pud);`)
-      .replace('#include <normal_fragment_maps>', `{ vec3 wn=inverseTransformDirection(normal,viewMatrix); vec2 nn=gN.xy*mix(1.,.45,gg)*(1.-smoothstep(8.,55.,dist))*(1.-pud*.95)*mix(1.,.6,uWet*hard); wn=normalize(vec3(wn.x+nn.x,wn.y,wn.z+nn.y)); normal=normalize((viewMatrix*vec4(wn,0.)).xyz); }`);
+`).replace('#include <roughnessmap_fragment>', `float roughnessFactor=clamp(gN.z,.05,1.); roughnessFactor=mix(roughnessFactor,mix(roughnessFactor*.55,.36,.5),uWet*hard); roughnessFactor=mix(roughnessFactor,.04,pud); roughnessFactor=mix(roughnessFactor,.7,gSn);`)
+      .replace('#include <normal_fragment_maps>', `{ vec3 wn=inverseTransformDirection(normal,viewMatrix); vec2 nn=gN.xy*mix(1.,.45,gg)*(1.-smoothstep(8.,55.,dist))*(1.-pud*.95)*mix(1.,.6,uWet*hard)*(1.-gSn*.75); wn=normalize(vec3(wn.x+nn.x,wn.y,wn.z+nn.y)); normal=normalize((viewMatrix*vec4(wn,0.)).xyz); }`);
   };
   m.customProgramCacheKey = () => 'ground' + near;
-  return m;
+  return liteMat(m);
 }
 
 // ---------------------------------------------------------------- streaming near chunks
@@ -174,7 +186,8 @@ export const atlas = new Uint8Array(ATL * ATL * 4);
 export let atlasTex, heightTex;
 export function surfaceAt(x, z, y) { if (y !== undefined) { const t = tunAt(x, z); if (t && Math.abs(y - t.y) < 1.2) return 1; const d = deckAt(x, z, y + .8); if (d !== null && Math.abs(d - y) < .8) return 1; } const i = ((Math.floor(x * 2) % ATL) + ATL) % ATL, j = ((Math.floor(z * 2) % ATL) + ATL) % ATL, o = (j * ATL + i) * 4; return atlas[o + 1]; } // 0 grass 1 asphalt 2 paving 3 gravel 4 sett 5 sand 6 kerb
 export class Terrain {
-  constructor(scene, arr, onChunk) {
+  constructor(scene, arr, renderer, onChunk) {
+    this.r = renderer; { const c = document.createElement('canvas'); c.width = c.height = CR; this.ctx = c.getContext('2d'); this.half = document.createElement('canvas').getContext('2d'); }
     arrays = arr; this.group = new THREE.Group(); scene.add(this.group); this.onChunk = onChunk;
     atlasTex = new THREE.DataTexture(atlas, ATL, ATL); atlasTex.wrapS = atlasTex.wrapT = THREE.RepeatWrapping; atlasTex.magFilter = THREE.LinearFilter; atlasTex.minFilter = THREE.LinearFilter; atlasTex.needsUpdate = true;
     heightTex = new THREE.DataTexture(H, NX, NZ, THREE.RedFormat, THREE.FloatType); heightTex.needsUpdate = true;
@@ -183,55 +196,69 @@ export class Terrain {
     this.far(); this.waterMeshes(); this.deckMeshes(); this.cx = 1e9; this.queue = [];
   }
   slot() {
-    const cv = document.createElement('canvas'); cv.width = cv.height = CR; const ctx = cv.getContext('2d'); const tex = new THREE.CanvasTexture(cv); tex.flipY = false; tex.anisotropy = 12; tex.minFilter = THREE.LinearMipmapLinearFilter;
+    const tex = new THREE.Texture(); tex.flipY = false; tex.anisotropy = Q.aniso; tex.minFilter = THREE.LinearMipmapLinearFilter;
     const mat = groundMat(tex, true), g = new THREE.BufferGeometry(), n = NV + 3; // +skirt ring
-    const pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3), idx = []; for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(idx);
-    const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.visible = false; this.group.add(mesh); return { ctx, tex, mat, mesh, key: null };
+    const pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3), lv = [1, 2, 4].map(st => { const r = [0]; for (let i = 1; i <= NV + 1; i += st) r.push(i); r.push(NV + 2); const I = []; for (let j = 0; j + 1 < r.length; j++) for (let i = 0; i + 1 < r.length; i++) { const a = r[j] * n + r[i], b = r[j] * n + r[i + 1], c = r[j + 1] * n + r[i], d = r[j + 1] * n + r[i + 1]; I.push(a, c, b, b, c, d); } return I; }); // every point, every 2nd, every 4th; the skirt hides the seams
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); setLevels(g, lv); g.userData.keep = true;
+    const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.visible = false; mesh.matrixAutoUpdate = false; mesh.onBeforeRender = (_, s, cam) => { const c = g.boundingSphere.center, d = Math.max(Math.abs(c.x - cam.position.x), Math.abs(c.z - cam.position.z)) - CH / 2; use(g, cam.position.y - c.y > 25 ? 0 : d < 24 ? 0 : d < 130 * Q.lod ? 1 : 2); }; this.group.add(mesh); return { tex, mat, mesh, key: null };
   }
-  fill(s, cx, cz) {
-    s.key = cx + ',' + cz; const x0 = cx * CH, z0 = cz * CH, n = NV + 3, p = s.mesh.geometry.attributes.position.array, no = s.mesh.geometry.attributes.normal.array;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+  // builds one chunk in small steps, so riding into a new block never costs more than a few milliseconds per frame
+  *fill(s, cx, cz) {
+    s.key = cx + ',' + cz; s.mesh.visible = false; const x0 = cx * CH, z0 = cz * CH, n = NV + 3, p = s.mesh.geometry.attributes.position.array, no = s.mesh.geometry.attributes.normal.array;
+    for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) {
       const ii = clamp(i - 1, 0, NV), jj = clamp(j - 1, 0, NV), sk = ii !== i - 1 || jj !== j - 1, x = x0 + ii * CH / NV, z = z0 + jj * CH / NV, o = (j * n + i) * 3;
       p[o] = x; p[o + 1] = heightAt(x, z) - (sk ? (tunAt(x, z, 2) ? .3 : 2) : 0); p[o + 2] = z; const e = 3, dx = heightAt(x + e, z) - heightAt(x - e, z), dz = heightAt(x, z + e) - heightAt(x, z - e), q = 1 / Math.hypot(dx, 2 * e, dz); no[o] = -dx * q; no[o + 1] = 2 * e * q; no[o + 2] = -dz * q;
-    }
-    s.mesh.geometry.attributes.position.needsUpdate = s.mesh.geometry.attributes.normal.needsUpdate = true; s.mesh.geometry.computeBoundingSphere();
-    paint(s.ctx, x0, z0, x0 + CH, z0 + CH, CR / CH); s.tex.needsUpdate = true; s.mat.userData.un.uO.value.set(x0, z0, 1 / CH, 0); s.mesh.visible = true;
+    } if (j % 12 === 11) yield; }
+    s.mesh.geometry.attributes.position.needsUpdate = s.mesh.geometry.attributes.normal.needsUpdate = true; s.mesh.geometry.computeBoundingSphere(); yield;
+    const ctx = this.ctx; paint(ctx, x0, z0, x0 + CH, z0 + CH, CR / CH); s.mat.userData.un.uO.value.set(x0, z0, 1 / CH, 0); yield;
+    this.sm.setTransform(1, 0, 0, 1, 0, 0); this.sm.clearRect(0, 0, 256, 256); this.sm.drawImage(ctx.canvas, 0, 0, 256, 256); const d = this.sm.getImageData(0, 0, 256, 256).data;
+    { let cv = ctx.canvas; const S = Q.chunk; if (S < CR) { const h = this.half; if (h.canvas.width !== S) h.canvas.width = h.canvas.height = S; h.clearRect(0, 0, S, S); h.drawImage(cv, 0, 0, S, S); cv = h.canvas; } if (s.size !== S) { if (s.size) s.tex.dispose(); s.size = S; } s.tex.image = cv; s.tex.needsUpdate = true; this.r.initTexture(s.tex); } yield;
     // cpu + gpu surface atlas
-    this.sm.setTransform(1, 0, 0, 1, 0, 0); this.sm.drawImage(s.ctx.canvas, 0, 0, 256, 256); const d = this.sm.getImageData(0, 0, 256, 256).data; const ax = (((cx * 256) % ATL) + ATL) % ATL, az = (((cz * 256) % ATL) + ATL) % ATL;
+    const ax = (((cx * 256) % ATL) + ATL) % ATL, az = (((cz * 256) % ATL) + ATL) % ATL;
     const tuns = tunnels.some(t => t.bb[2] > x0 - 3 && t.bb[0] < x0 + CH + 3 && t.bb[3] > z0 - 3 && t.bb[1] < z0 + CH + 3);
-    for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) {
+    for (let j = 0; j < 256; j++) { for (let i = 0; i < 256; i++) {
       const o = (j * 256 + i) * 4, r = d[o], g = d[o + 1], b = d[o + 2], mx = Math.max(r, g, b), t = ((az + j) * ATL + ax + i) * 4; const L = landAt(x0 + i / 2, z0 + j / 2);
       const gr = d[o + 3] < 200 || tuns && tunAt(x0 + i / 2, z0 + j / 2, 1)?.lid === false || land[L + 2] > 100 ? 0 : clamp(255 - mx * 2.2, 0, 255); atlas[t] = gr; const R1 = r > 100, G1 = g > 100, B1 = b > 100;
       atlas[t + 1] = R1 && G1 && B1 ? 1 : G1 && B1 ? 4 : R1 && B1 ? 5 : R1 && G1 ? 6 : R1 ? 1 : G1 ? 2 : B1 ? 3 : 0; atlas[t + 2] = land[L + 1]; atlas[t + 3] = land[L];
-    }
-    atlasTex.needsUpdate = true; this.onChunk?.(x0, z0);
+    } if (j % 48 === 47) yield; }
+    s.mesh.visible = true; this.stale = true; this.onChunk?.(x0, z0);
   }
+  refresh() { this.cx = 1e9; for (const s of this.slots) s.key = null; } // after a change of texture size
   update(x, z, sync) {
     const cx = Math.floor(x / CH), cz = Math.floor(z / CH);
     if (cx !== this.cx || cz !== this.cz) {
-      this.cx = cx; this.cz = cz; const need = []; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) need.push([cx + i, cz + j, i * i + j * j]);
+      if (this.job) { this.job.s.key = null; this.job = null; } this.cx = cx; this.cz = cz; const need = []; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) need.push([cx + i, cz + j, i * i + j * j]);
       const keys = new Set(need.map(q => q[0] + ',' + q[1])); this.free = this.slots.filter(s => !keys.has(s.key)); const have = new Set(this.slots.map(s => s.key)); this.queue = need.filter(q => !have.has(q[0] + ',' + q[1])).sort((a, b) => a[2] - b[2]);
     }
-    let n = sync ? 99 : 1; while (n-- && this.queue.length) { const q = this.queue.shift(), s = this.free.pop(); if (!s) break; this.fill(s, q[0], q[1]); if (this.queue.length === 0) U.near.value.set((this.cx - R) * CH, (this.cz - R) * CH, (this.cx + R + 1) * CH, (this.cz + R + 1) * CH); else if (!sync) U.near.value.set(0, 0, 0, 0).setComponent(0, 0); }
-    if (this.queue.length) { // while streaming only hide far terrain under the block that is certainly loaded
-      U.near.value.set((this.cx - R + 1) * CH, (this.cz - R + 1) * CH, (this.cx + R) * CH, (this.cz + R) * CH); }
+    const end = performance.now() + 2.5; while ((this.job || this.queue.length) && (sync || performance.now() < end)) { if (!this.job) { const q = this.queue.shift(), s = this.free.pop(); if (!s) break; this.job = { s, it: this.fill(s, q[0], q[1]) }; } if (this.job.it.next().done) this.job = null; }
+    if (this.stale && (sync || !this.job)) { atlasTex.needsUpdate = true; this.stale = false; }
+    if (this.queue.length || this.job) U.near.value.set((this.cx - R + 1) * CH, (this.cz - R + 1) * CH, (this.cx + R) * CH, (this.cz + R) * CH); // while streaming only hide far terrain under the block that is certainly loaded
+    else U.near.value.set((this.cx - R) * CH, (this.cz - R) * CH, (this.cx + R + 1) * CH, (this.cz + R + 1) * CH);
   }
   far() {
     const xs = [], zs = []; for (const d of [4200, 2600, 1500, 800, 400, 180, 60]) xs.push(W.x0 - d); for (let x = W.x0; x < W.x1; x += 16) xs.push(x); xs.push(W.x1); for (const d of [60, 180, 400, 800, 1500, 2600, 4200]) xs.push(W.x1 + d);
     for (const d of [4200, 2600, 1500, 800, 400, 180, 60]) zs.push(W.z0 - d); for (let z = W.z0; z < W.z1; z += 16) zs.push(z); zs.push(W.z1); for (const d of [60, 180, 400, 800, 1500, 2600, 4200]) zs.push(W.z1 + d);
-    const nx = xs.length, nz = zs.length, p = new Float32Array(nx * nz * 3), idx = []; let o = 0;
+    const nx = xs.length, nz = zs.length, p = new Float32Array(nx * nz * 3); let o = 0;
     for (const z of zs) for (const x of xs) { const out = Math.max(W.x0 - x, x - W.x1, W.z0 - z, z - W.z1, 0); p[o++] = x; p[o++] = heightAt(x, z) - (out ? 0 : .12) + smooth(100, 3000, out) * (20 + 45 * tnoise(x / 900 + 50, z / 900 + 50, 1000)); p[o++] = z; }
-    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i; idx.push(a, a + nx, a + 1, a + 1, a + nx, a + nx + 1); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, groundMat(gmask, false)); m.receiveShadow = true; m.frustumCulled = false; this.group.add(m);
+    const N = new Float32Array(p.length); for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = Math.max(i - 1, 0), b = Math.min(i + 1, nx - 1), c = Math.max(j - 1, 0), d = Math.min(j + 1, nz - 1), Y = (i, j) => p[(j * nx + i) * 3 + 1], dx = (Y(b, j) - Y(a, j)) / (xs[b] - xs[a]), dz = (Y(i, d) - Y(i, c)) / (zs[d] - zs[c]), q = 1 / Math.hypot(dx, 1, dz), k = (j * nx + i) * 3; N[k] = -dx * q; N[k + 1] = q; N[k + 2] = -dz * q; }
+    const mat = groundMat(gmask, false), CN = 40; this.cells = []; for (let J = 0; J < nz - 1; J += CN) for (let I = 0; I < nx - 1; I += CN) { const w = Math.min(CN, nx - 1 - I), h = Math.min(CN, nz - 1 - J), P = new Float32Array((w + 1) * (h + 1) * 3), M = new Float32Array(P.length), ix = []; let k = 0; for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) { const a = ((J + j) * nx + I + i) * 3; for (let c = 0; c < 3; c++) { P[k] = p[a + c]; M[k++] = N[a + c]; } if (i < w && j < h) { const a = j * (w + 1) + i, b = a + w + 1; ix.push(a, b, a + 1, a + 1, b, b + 1); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(M, 3)); g.setIndex(ix); g.computeBoundingSphere(); const c = g.boundingSphere, m = new THREE.Mesh(setLevels(g, [ix, simplify(ix, g, ix.length * .16, .004, ['LockBorder']), simplify(ix, g, ix.length * .05, .012, ['LockBorder'])]), mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.onBeforeRender = (_, s, cam) => { const d = Math.hypot(c.center.x - cam.position.x, c.center.z - cam.position.z) - c.radius, l = g.userData.lod[d < 500 * Q.lod ? 0 : d < 1500 * Q.lod ? 1 : 2]; g.drawRange.start = l.start; g.drawRange.count = l.count; }; this.group.add(m); this.cells.push({ m, x0: P[0], z0: P[2], x1: P[P.length - 3], z1: P[P.length - 1] }); }
   }
+  cullFar() { const n = U.near.value; for (const c of this.cells) c.m.visible = !(c.x0 >= n.x && c.x1 <= n.z && c.z0 >= n.y && c.z1 <= n.w); } // completely under the detailed chunks
   waterMeshes() {
-    const mat = new THREE.MeshStandardMaterial({ color: 0x1a2a26, roughness: .06, metalness: .0, envMapIntensity: 1.25 }); this.waterMat = mat;
-    mat.onBeforeCompile = s => { s.uniforms.tNo = U.noise; s.uniforms.uT = U.time; s.uniforms.uWet = U.wet;
+    const mat = new THREE.MeshStandardMaterial({ color: 0x1a2a26, roughness: .06, metalness: .0, envMapIntensity: 1.25 }); this.waterMat = mat; this.waterM = [];
+    mat.onBeforeCompile = s => { s.uniforms.tNo = U.noise; s.uniforms.uT = U.time; s.uniforms.uWet = U.wet; Object.assign(s.uniforms, { tR: RW.tex, uRM: RW.m, uRL: RW.level, tH: { value: heightTex }, uH: { value: new THREE.Vector4(W.x0, W.z0, NX, NZ) }, uRain: U.rain });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform sampler2D tNo; uniform float uT,uWet; float wh(vec2 p){ return texture2D(tNo,p*.045+uT*vec2(.006,.004)).r+.5*texture2D(tNo,p*.13-uT*vec2(.011,.006)).g+(.1+uWet*.35)*texture2D(tNo,p*.4+uT*vec2(-.03,.04)).b; }')
-        .replace('#include <normal_fragment_maps>', `{ vec2 p=vW.xz; float e=.25,h=wh(p); float d=length(vW-cameraPosition); float k=.34/(1.+d*.012); vec3 wn=normalize(vec3((h-wh(p+vec2(e,0.)))*k/e,1.,(h-wh(p+vec2(0.,e)))*k/e)); normal=normalize((viewMatrix*vec4(wn,0.)).xyz); }`); };
-    for (const w of waters) { const sh = new THREE.Shape(); for (let i = 0; i < w.o.length; i += 2) sh[i ? 'lineTo' : 'moveTo'](w.o[i], -w.o[i + 1]); for (const h of w.h || []) { const q = new THREE.Path(); for (let i = 0; i < h.length; i += 2) q[i ? 'lineTo' : 'moveTo'](h[i], -h[i + 1]); sh.holes.push(q); } const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); if (w.vary) { const P = g.attributes.position, Y = w.vary.flat(), R = [w.o, ...(w.h || [])].flatMap(r => Array.from(r)); for (let i = 0; i < P.count; i++) { let b = 1e9, y = w.level; for (let k = 0; k < R.length; k += 2) { const q = Math.abs(R[k] - P.getX(i)) + Math.abs(R[k + 1] - P.getZ(i)); if (q < b) { b = q; y = Y[k / 2]; } } P.setY(i, y); } g.computeVertexNormals(); } const m = new THREE.Mesh(g, mat); m.position.y = w.vary ? 0 : w.level; m.receiveShadow = true; this.group.add(m); }
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; uniform sampler2D tNo,tR,tH; uniform float uT,uWet,uRL,uRain; uniform vec4 uH; uniform mat4 uRM; vec3 gWn; ${NOISE}
+float hAt(vec2 p){ vec2 f=clamp((p-uH.xy)/${HS.toFixed(1)},vec2(0.),uH.zw-1.001); ivec2 i=ivec2(f); vec2 a=f-vec2(i); return mix(mix(texelFetch(tH,i,0).r,texelFetch(tH,i+ivec2(1,0),0).r,a.x),mix(texelFetch(tH,i+ivec2(0,1),0).r,texelFetch(tH,i+ivec2(1,1),0).r,a.x),a.y); }
+vec2 drops(vec2 p){ vec2 s=vec2(0.); for(int k=0;k<2;k++){ p=p*1.37+float(k)*3.1; vec2 c=floor(p); float h=gh1(c+float(k)*17.),t=fract(uT*1.3+h*7.); vec2 q=fract(p)-.5-(vec2(gh1(c+3.),gh1(c+9.))-.5)*.5; float d=length(q),r=t*.42; s+=q/max(d,.01)*sin((d-r)*60.)*smoothstep(.07,0.,abs(d-r))*(1.-t); } return s; }
+float wh(vec2 p){ return texture2D(tNo,p*.045+uT*vec2(.006,.004)).r+.5*texture2D(tNo,p*.13-uT*vec2(.011,.006)).g+(.1+uWet*.35)*texture2D(tNo,p*.4+uT*vec2(-.03,.04)).b; }`)
+        .replace('#include <normal_fragment_maps>', `{ vec2 p=vW.xz; float e=.25,h=wh(p); float d=length(vW-cameraPosition); float k=(uRL>-900.?.17:.34)*(1.+uWet*.5)/(1.+d*.012); vec3 wn=normalize(vec3((h-wh(p+vec2(e,0.)))*k/e,1.,(h-wh(p+vec2(0.,e)))*k/e)); if(uRain>.05&&d<45.) wn=normalize(wn+vec3(drops(p*1.6),0.).xzy*vec3(1.,0.,1.)*.32*uRain*smoothstep(45.,8.,d)); gWn=wn; normal=normalize((viewMatrix*vec4(wn,0.)).xyz); }`)
+        .replace('#include <opaque_fragment>', `{ vec3 Vw=normalize(cameraPosition-vW); float dw=length(cameraPosition-vW), dep=max(vW.y-hAt(vW.xz),0.), nv=max(dot(normalize(mix(gWn,vec3(0.,1.,0.),.45)),Vw),0.); float F=.02+.98*pow(1.-nv,5.); vec3 body=totalDiffuse*mix(vec3(3.6,3.1,2.1),vec3(1.),1.-exp(-dep*1.5));
+ if(abs(vW.y-uRL)<.12){ vec4 q=uRM*vec4(vW,1.); vec2 u=q.xy/q.w+gWn.xz*vec2(.55,.9)/(1.+dw*.035)*.35; float sp=.0035+.02*length(gWn.xz); vec3 r=texture2D(tR,u).rgb*.4+texture2D(tR,u+vec2(0.,sp)).rgb*.3+texture2D(tR,u-vec2(0.,sp)).rgb*.3; outgoingLight=body*(1.-F)+min(r,vec3(30.))*F+reflectedLight.directSpecular; }
+ float foam=smoothstep(.16,.02,dep+.06*sin(uT*.9+vW.x*.7+vW.z*.6))*(.35+.65*texture2D(tNo,vW.xz*.6+uT*.01).g); outgoingLight+=totalDiffuse*foam*7.; }
+#include <opaque_fragment>`); };
+    for (const w of waters) { const sh = new THREE.Shape(); for (let i = 0; i < w.o.length; i += 2) sh[i ? 'lineTo' : 'moveTo'](w.o[i], -w.o[i + 1]); for (const h of w.h || []) { const q = new THREE.Path(); for (let i = 0; i < h.length; i += 2) q[i ? 'lineTo' : 'moveTo'](h[i], -h[i + 1]); sh.holes.push(q); } const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); if (w.vary) { const P = g.attributes.position, Y = w.vary.flat(), R = [w.o, ...(w.h || [])].flatMap(r => Array.from(r)); for (let i = 0; i < P.count; i++) { let b = 1e9, y = w.level; for (let k = 0; k < R.length; k += 2) { const q = Math.abs(R[k] - P.getX(i)) + Math.abs(R[k + 1] - P.getZ(i)); if (q < b) { b = q; y = Y[k / 2]; } } P.setY(i, y); } g.computeVertexNormals(); } const m = new THREE.Mesh(g, mat); this.waterM.push({ w, m }); m.position.y = w.vary ? 0 : w.level; m.receiveShadow = true; this.group.add(m); }
   }
   deckMeshes() {
     const top = new THREE.MeshStandardMaterial({ color: 0x6d6d70, roughness: .88 }), side = new THREE.MeshStandardMaterial({ color: 0x8d8a84, roughness: .9 }), mark = new THREE.MeshStandardMaterial({ color: 0xc8c8c2, roughness: .8 }), rail = new THREE.MeshStandardMaterial({ color: 0x3c4448, roughness: .5, metalness: .6 });
