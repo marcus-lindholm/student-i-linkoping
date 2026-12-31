@@ -6,7 +6,7 @@ This is **lab 2 from TDDE10**, a Java course at Linköping University, turned in
 
 ## Play
 
-**[Play in your browser](https://marcus-lindholm.github.io/student-i-linkoping/)**
+**[Play in your browser](https://student.marcuslindholm.com/)**
 
 It runs in Chrome, Edge, Firefox or Safari on a computer, and needs WebGL 2 and a mouse and keyboard. To play offline, download `index.html` and open it. It is one self-contained file, so there is nothing to install.
 
