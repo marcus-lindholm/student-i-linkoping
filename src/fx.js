@@ -32,10 +32,23 @@ export class Particles {
   update(p, crowd, sky, dt) {
     this.un.uAm.value.copy(sky.un.uAmb.value).multiplyScalar(1).addScalar(.012); this.un.uSu.value.copy(sky.beam);
     if (p.mode === 'bike') { const b = p.b, s = Math.sin(b.a), c = Math.cos(b.a); this.wheel('b', b.x - s * .53, b.y, b.z - c * .53, b.a, b.v, p.surf, dt, 1, p.skid ? .5 : 0); if (Math.abs(b.v) > 5) this.wheel('f', b.x + s * .57, b.y, b.z + c * .57, b.a, b.v, p.surf, dt, .5); }
-    else if (p.mode === 'car') { const q = p.car, s = Math.sin(q.a), c = Math.cos(q.a), sl = q.slip > .2 && Math.abs(q.v) > 2 ? q.slip : 0; for (const [i, f, l] of [[0, -1.32, .77], [1, -1.32, -.77], [2, 1.32, .77], [3, 1.32, -.77]]) this.wheel('c' + i, q.x + s * f + c * l, q.y, q.z + c * f - s * l, q.vd ?? q.a, q.v, q.surf, dt, i < 2 ? 2 : 1.1, i > 1 ? sl : sl * .5); }
+    else if (p.mode === 'car') { const q = p.car, s = Math.sin(q.a), c = Math.cos(q.a); for (const [i, f, l] of [[0, 1.319, .746], [1, 1.319, -.746], [2, -1.319, .746], [3, -1.319, -.746]]) { const k = q.sk[i], x = q.x + s * f + c * l, z = q.z + c * f - s * l, hard = q.sf[i] !== 0 && q.sf[i] !== 3 && q.sf[i] !== 5, dry = U.wet.value < .35 && FX.snow.value < .3; this.wheel('c' + i, x, q.y, z, q.vd ?? q.a, q.v, q.sf[i], dt, i > 1 ? 2 : 1.1, hard && dry ? 0 : k);
+      if (hard && dry && k > .16) for (let n = this.rate('y' + i, (k - .1) * 48, dt); n--;) { const R = () => Math.random() - .5; this.put(3, x + R() * .2, q.y + .08, z + R() * .2, -s * k * 1.8 + R() * 1.3, .35 + Math.random() * .7, -c * k * 1.8 + R() * 1.3, 1 + Math.random() * 1.1, .15 + .13 * k, .07 + .17 * k); } /* burnt rubber */
+      this.marks?.wheel(i, x, z, q.y, q.vd, hard && FX.snow.value < .3 && k > .1 ? clamp(.25 + k) * (dry ? .62 : .2) : 0); } }
     else if (!p.air && p.v > 2.6) this.wheel('r', p.x, p.y, p.z, p.a, p.v * .8, p.surf, dt, .5);
     if (U.wet.value > .35 || FX.snow.value > .3) for (const [i, a] of crowd.A.entries()) if (a.on && a.k === 'c' && a.v > 3 && Math.hypot(a.x - p.x, a.z - p.z) < 60) { const s = Math.sin(a.a), c = Math.cos(a.a); for (const l of [.75, -.75]) this.wheel('t' + i + l, a.x - s * 1.3 + c * l, a.y, a.z - c * 1.3 - s * l, a.a, a.v, 1, dt, 1.3); }
     this.flush();
+  }
+}
+// Black marks where the tyres slid: a ring of flat quads laid along each wheel's path
+export class Marks {
+  constructor(scene, n = 1400) {
+    this.n = n; this.i = 0; this.at = [null, null, null, null]; this.P = new Float32Array(n * 12); this.C = new Float32Array(n * 16); const g = new THREE.BufferGeometry(), I = new Uint16Array(n * 6); for (let i = 0; i < n; i++) I.set([0, 2, 1, 1, 2, 3].map(v => v + i * 4), i * 6);
+    this.a = [new THREE.BufferAttribute(this.P, 3), new THREE.BufferAttribute(this.C, 4)]; for (const a of this.a) a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.a[0]); g.setAttribute('color', this.a[1]); g.setIndex(new THREE.BufferAttribute(I, 1)); g.userData.keep = 1; this.m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })); this.m.frustumCulled = false; this.m.renderOrder = 1; scene.add(this.m);
+  }
+  wheel(k, x, z, y, dir, dark) { // dark 0..1; 0 lifts the pen
+    const l = this.at[k]; if (!dark) { this.at[k] = null; return; } if (l && Math.hypot(x - l.x, z - l.z) < .16) return; const d = l ? Math.atan2(x - l.x, z - l.z) : dir, c = Math.cos(d) * .098, s = -Math.sin(d) * .098, e = [x + c, groundAt(x + c, z + s, y) + .012, z + s, x - c, groundAt(x - c, z - s, y) + .012, z - s]; this.at[k] = { x, z, e, dark }; if (!l || Math.hypot(x - l.x, z - l.z) > 3) return;
+    const i = this.i; this.i = (i + 1) % this.n; this.P.set(l.e, i * 12); this.P.set(e, i * 12 + 6); for (let q = 0; q < 4; q++) this.C.set([.006, .006, .007, q < 2 ? l.dark : dark], i * 16 + q * 4); for (const [a, w] of [[this.a[0], 12], [this.a[1], 16]]) { a.addUpdateRange(i * w, w); a.needsUpdate = true; }
   }
 }
 // Rain or snow around the camera, plus the rings where drops hit the ground

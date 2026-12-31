@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MAP, W, rng, lerp, clamp, inPoly, area, Grid, hash } from './util.js';
-import { atlas, heightAt, tunAt, deckAt, HS, isFree, gmAt, gmData, land, landAt, atlasTex, heightTex, ATL } from './terrain.js';
+import { atlas, heightAt, tunAt, deckAt, nearStream, HS, isFree, gmAt, gmData, land, landAt, atlasTex, heightTex, ATL } from './terrain.js';
 import { U } from './textures.js'; import { FX } from './gfx.js'; import { wayGap } from './roadside.js';
 import { Stream } from './stream.js'; import { Q } from './quality.js'; import { chain, setLevels } from './lod.js';
 export const trunks = new Grid(16); // collision
@@ -62,7 +62,7 @@ export class Nature {
     const tex = leafAtlas(), lm = leafMat(tex), ld = leafMat(tex, true), wm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 });
     const ty = [tree(0, 11), tree(1, 23), tree(2, 37), tree(3, 41), tree(4, 53), tree(5, 61)]; for (const t of ty) { t.leaf = leafLevels(t.leaf); t.wood = chain(t.wood, [.4, .14], [.05, .3]); } this.types = ty; const lists = ty.map(() => []);
     // ---- placement
-    const r = rng(99); const put = (t, x, z, s, coll = true) => { if (tunAt(x, z, .8) || deckAt(x, z) !== null) return; if (!isFree(x, z) && wayGap(x, z) < .35) return; const y = heightAt(x, z) - .05; lists[t].push(x, y, z, r() * 6.28, s, r(), 0); if (coll && t < 5) trunks.add([x, z, x, z], { x, z, r: .32 * s }); };
+    const r = rng(99); const put = (t, x, z, s, coll = true) => { if (tunAt(x, z, .8) || deckAt(x, z) !== null || nearStream(x, z, .6)) return; if (!isFree(x, z) && wayGap(x, z) < .35) return; const y = heightAt(x, z) - .05; lists[t].push(x, y, z, r() * 6.28, s, r(), 0); if (coll && t < 5) trunks.add([x, z, x, z], { x, z, r: .32 * s }); };
     const T = MAP.p.tree; const occ = new Grid(4); const ok = (x, z, d) => { let f = true; occ.q(x - d, z - d, x + d, z + d, p => { if (Math.hypot(p[0] - x, p[1] - z) < d) f = false; }); if (f) occ.add([x, z, x, z], [x, z]); return f; };
     const block = (x, z) => { const o = landAt(x, z); return land[o + 2] > 60; };
     for (let i = 0; i < T.length; i += 3) { const x = T[i] / 10, z = T[i + 1] / 10; if (block(x, z)) continue; ok(x, z, 1); const h = hash(i, 3); put(T[i + 2] ? (h < .6 ? 3 : 4) : h < .55 ? 0 : h < .75 ? 1 : 2, x, z, .62 + .42 * hash(i, 9)); }

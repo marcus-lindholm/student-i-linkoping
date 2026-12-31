@@ -28,6 +28,8 @@ The goal: visit all five student spots in one night and collect a patch for your
 | R | Fetch the bike when it is far away |
 | Esc | Pause, graphics quality, rain or snow, camera, motion blur |
 
+In the hidden car: W is full throttle and S the brake, arrow up and down shift gear (R, N, 1 to 6), Shift is the clutch and Space is the handbrake. L steps through lights off, parking lights and low beam, H is high beam (or a flash), Z and X indicate left and right, V is the hazard lights and T moves the sunroof: closed, tilted, open. The pause menu has an automatic gearbox.
+
 ## From the lab to 3D
 
 | In the Java lab | In this game |
@@ -47,11 +49,12 @@ The Java source is not included in this repo.
 
 ## How it is built
 
-Plain JavaScript and [three.js](https://threejs.org). The models, textures, animations and sound are all generated in code; there are no asset files.
+Plain JavaScript and [three.js](https://threejs.org). The models, textures, animations and sound are generated in code, except for the hidden car, which is a downloaded model.
 
-- `src/terrain.js`, `src/tunnels.js`, `src/buildings.js`, `src/campus.js`: the city, from map data
+- `src/terrain.js`, `src/tunnels.js`, `src/buildings.js`, `src/campus.js`: the city, from map data. Every mapped bridge is built, streams are cut into the ground and run beneath them, and streets that pass through a building get an archway
 - `src/interiors.js`, `src/venue.js`: the five rooms and their entrances
 - `src/player.js`, `src/bike.js`, `src/human.js`: movement, bike physics and character animation
+- `src/chassis.js`, `src/drive.js`, `src/c30.js`, `src/lamps.js`, `src/gauge.js`: the car: engine, clutch, gearbox, differential and tyres; driving it; its model; its bulbs, headlight beams and sunroof; its rev counter
 - `src/game.js`: the rules carried over from the lab
 - `src/post.js`, `src/shadows.js`, `src/clouds.js`, `src/water.js`, `src/fx.js`, `src/gfx.js`: the look: ambient occlusion, bloom, motion blur and tone mapping, cascaded shadows, volumetric clouds, reflections, particles, shared shader code
 - `src/quality.js`: the four quality levels with their hard budgets, the hardware check that picks one, and the governor that keeps the frame rate up
@@ -65,9 +68,14 @@ The game measures the graphics card and processor at start and picks Lite, Fast,
 npm install
 npm run dev      # http://localhost:8123/dev.html
 npm run build    # writes the self-contained index.html
+node tools/test-drive.mjs   # times the car: 0-100, top speed, braking, wheelspin
 ```
 
+To check that the streets can be driven, open `dev.html#dev`, start the game, load `tools/check-roads.js` in the console and run `checkRoads()`. It follows every road with a probe as wide as a car and lists walls, steps, trees and water in the way.
+
 To rebuild the map, run `node tools/bake.mjs osm.json demdir` with an Overpass `out body geom` export and a folder of zoom 15 Mapterhorn tiles unpacked with `dwebp -ppm` (named `15_x_y.ppm`).
+
+To repack the car, run `node tools/c30.mjs "Volvo C30 R-Design.fbx" textures/` with the files from the model credited below. It writes `dist/c30-data.js`.
 
 The game was built with [Claude Code](https://claude.com/claude-code).
 
@@ -76,4 +84,5 @@ The game was built with [Claude Code](https://claude.com/claude-code).
 - Streets, buildings, trees, doors and shop names: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the ODbL. This covers `dist/map-data.js` and the copy inside `index.html`.
 - Elevation: © [Lantmäteriet](https://www.lantmateriet.se), Markhöjdmodell Nedladdning (CC BY 4.0), via [Mapterhorn](https://mapterhorn.com). Resampled to 2 m; the road surface above underpasses is rebuilt from the ground on either side.
 - The Campus Valla facades and the interiors are modelled by hand with public photos as reference. No photos are included. Flamman and Kårallen follow a regular's sketched floor plans; other room layouts, and all sizes, are estimates. Most facades outside campus are generated.
+- The car is based on [Volvo C30 R-Design](https://sketchfab.com/3d-models/volvo-c30-r-design-5fb13d2daeb5480e8be44e475e2acf59) by Gerda (koelkastasbers) on Sketchfab, simplified and refinished.
 - This is a hobby project. It is not affiliated with Linköping University or any of the venues, and the people in it are fictional.

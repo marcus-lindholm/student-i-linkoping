@@ -37,6 +37,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-
 #speed.on{opacity:1}
 #speed b{font-size:58px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 #speed span{margin-left:6px}
+#tach{position:absolute;right:18px;bottom:14px;width:320px;height:275px;opacity:0;transition:opacity .3s}
+#tach.on{opacity:1}
 #bar{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);display:flex;gap:8px}
 #bar div{background:var(--bg);padding:8px 12px 8px 8px;border-radius:6px;white-space:nowrap}
 #bar div.w{box-shadow:inset 0 0 0 1px var(--amber)}
@@ -93,13 +95,14 @@ dt{white-space:nowrap}dd{margin:0;opacity:.85}
 .seg{display:flex;background:rgba(0,0,0,.4);border-radius:6px;padding:3px}
 .seg button{border:0;background:none;padding:6px 12px;border-radius:4px}.seg button.on{background:rgba(243,239,226,.18)}
 small{display:block;margin-top:16px;font-size:12px;opacity:.6}
-@media(max-width:760px){#mini{width:140px;height:140px}#nav{left:172px}#speed b{font-size:40px}#title{top:20%}}
+@media(max-width:760px){#mini{width:140px;height:140px}#nav{left:172px}#speed b{font-size:40px}#tach{width:210px;height:181px}#title{top:20%}}
 @media(prefers-reduced-motion:reduce){#toast,#load,#hud{transition:none}}
 </style>
 </head>
 <body>
 <div id="load"><b>Student i Linköping</b><div><i></i></div><span>Loading</span></div>
 <script src="dist/map-data.js"></script>
+<script src="dist/c30-data.js"></script>
 <script src="dist/game.js"></script>
 </body>
 </html>
