@@ -68,7 +68,7 @@ The game measures the graphics card and processor at start and picks Lite, Fast,
 npm install
 npm run dev      # http://localhost:8123/dev.html
 npm run build    # writes the self-contained index.html
-node tools/test-drive.mjs   # times the car: 0-100, top speed, braking, wheelspin
+node tools/test-drive.mjs   # times the car: 0-100, top speed, braking, wheelspin, stability at speed
 ```
 
 To check that the streets can be driven, open `dev.html#dev`, start the game, load `tools/check-roads.js` in the console and run `checkRoads()`. It follows every road with a probe as wide as a car and lists walls, steps, trees and water in the way.

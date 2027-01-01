@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, damp, wrapA } from './util.js';
 import { groundAt, surfaceAt, slopeAt } from './terrain.js';
-import { buildC30, WB } from './c30.js'; import { U } from './textures.js'; import { FX } from './gfx.js'; import { Chassis, Gearbox, SPEC, ratio } from './chassis.js'; import { Lamps, Sunroof, aim } from './lamps.js';
+import { buildC30, WB } from './c30.js'; import { U } from './textures.js'; import { FX } from './gfx.js'; import { Chassis, Gearbox, SPEC, ratio, hands } from './chassis.js'; import { Lamps, Sunroof, aim } from './lamps.js';
 // The C30 T5 in the game world: the player's feet and hands, the road under each wheel, walls, and the pose of the model. The mechanics are in chassis.js
 const LOOSE = s => s === 0 || s === 5, AX = 1.3187, HT = .746; // grass and sand; half the wheelbase and track of the model
 export class Car {
@@ -23,8 +23,8 @@ export class Car {
     if (this.auto && b.gear > 0 && !b.t && run) { const inp = Math.abs(c.u) / SPEC.R * ratio(b.gear) * 9.549; if (inp > (full ? 6300 : 2600 + this.ped * 2700) && b.gear < 6 && f >= 0) b.shift(b.gear + 1, c); else if (b.gear > 1 && inp < 1250 + this.ped * (full ? 2100 : 700) && inp / ratio(b.gear) * ratio(b.gear - 1) < 5600) b.shift(b.gear - 1, c); }
     this.thr = h.thr; if (old > .5 && this.thr <= .5 && boost > .45) this.blow++; // blow-off valve
     const hold = !gas && !clutch && Math.abs(c.u) < .35 && h.clutch < .05; const brake = brk || (hold ? .5 : 0); this.brake = brk > 0;
-    // hands: as much lock as the front tyres can use, and by itself the wheel turns into a slide
-    const av = Math.abs(c.u), beta = c.u > 5 ? Math.atan2(c.v + SPEC.a * c.r, c.u) : 0, L = SPEC.a + SPEC.b, mx = Math.min(.62, Math.atan(L * 9.81 * Math.min(MU[0], MU[1]) / Math.max(av * av, 1)) + .085), want = clamp(s * mx + clamp(beta * .62, -.42, .42), -.62, .62); this.st = damp(this.st, want, s ? lerp(6, 4.2, clamp(av / 35)) : 8, dt);
+    // hands
+    this.st = hands(this.st, s, c, Math.min(MU[0], MU[1]), dt);
     const inp = { on: run, brk: brake, hand: hand ? 1 : 0, steer: this.st, ...h }, n = Math.max(1, Math.ceil(dt * 400)), q = dt / n; let dx = 0, dz = 0, sum = [0, 0, 0, 0]; for (let i = 0; i < n; i++) { c.step(q, inp, MU, roll + SPEC.roll, gx, gy); const sn = Math.sin(this.a), cs = Math.cos(this.a); dx += (c.u * sn + c.v * cs) * q; dz += (c.u * cs - c.v * sn) * q; this.a += c.r * q; for (let k = 0; k < 4; k++) sum[k] += c.sl[k]; }
     if (!gas && !clutch && Math.abs(c.u) < .06 && Math.abs(c.v) < .06 && (brake || hand)) { c.u = c.v = c.r = 0; dx = dz = 0; } this.rpm = damp(this.rpm, this.crank > 0 ? 230 : c.rpm, 30, dt); this.temp = Math.min(1, this.temp + dt / 75);
     // tyres sliding over the road, in m/s, per wheel: drives smoke, marks and squeal
